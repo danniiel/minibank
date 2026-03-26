@@ -1,0 +1,149 @@
+version: '3.8'
+
+services:
+  # PostgreSQL para Account Service
+  postgres-accounts:
+    image: postgres:15-alpine
+    container_name: minibank-postgres-accounts
+    environment:
+      POSTGRES_DB: accounts_db
+      POSTGRES_USER: minibank
+      POSTGRES_PASSWORD: minibank123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-accounts-data:/var/lib/postgresql/data
+    networks:
+      - minibank-network
+
+  # PostgreSQL para Transaction Service
+  postgres-transactions:
+    image: postgres:15-alpine
+    container_name: minibank-postgres-transactions
+    environment:
+      POSTGRES_DB: transactions_db
+      POSTGRES_USER: minibank
+      POSTGRES_PASSWORD: minibank123
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-transactions-data:/var/lib/postgresql/data
+    networks:
+      - minibank-network
+
+  # MongoDB para Audit Service
+  mongodb:
+    image: mongo:7
+    container_name: minibank-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: minibank
+      MONGO_INITDB_ROOT_PASSWORD: minibank123
+      MONGO_INITDB_DATABASE: audit_db
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+    networks:
+      - minibank-network
+
+  # Zookeeper para Kafka
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: minibank-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - minibank-network
+
+  # Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: minibank-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    networks:
+      - minibank-network
+
+  # Kafdrop - UI para Kafka
+  kafdrop:
+    image: obsidiandynamics/kafdrop:latest
+    container_name: minibank-kafdrop
+    depends_on:
+      - kafka
+    ports:
+      - "9000:9000"
+    environment:
+      KAFKA_BROKERCONNECT: kafka:9093
+      JVM_OPTS: "-Xms32M -Xmx64M"
+    networks:
+      - minibank-network
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: minibank-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    networks:
+      - minibank-network
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    container_name: minibank-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    depends_on:
+      - prometheus
+    networks:
+      - minibank-network
+
+  # pgAdmin (opcional - UI para PostgreSQL)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: minibank-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    networks:
+      - minibank-network
+
+volumes:
+  postgres-accounts-data:
+  postgres-transactions-data:
+  mongodb-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  minibank-network:
+    driver: bridge

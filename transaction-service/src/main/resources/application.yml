@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: transaction-service
+  datasource:
+    url: jdbc:postgresql://localhost:5433/transactions_db  # ← Puerto 5433!
+    username: minibank
+    password: minibank123
+  kafka:
+    bootstrap-servers: localhost:9092
+
+server:
+  port: 8082  # ← Puerto diferente!
